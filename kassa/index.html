@@ -96,6 +96,11 @@ svg.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;strok
 .link{appearance:none;background:none;border:0;padding:0;font-weight:600;color:var(--accent);cursor:pointer;text-align:left}
 
 .metric .v{font:600 20px/1.25 var(--font-display);font-variant-numeric:tabular-nums;margin:4px 0 2px;overflow-wrap:anywhere}
+.cpick{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 14px}.cpick button{appearance:none;border:1px solid var(--line);background:var(--surface-2);color:var(--muted);padding:7px 12px;border-radius:999px;font:inherit;font-weight:600;font-size:13px;cursor:pointer;min-height:34px}.cpick button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+#d-main[hidden]{display:none}#d-res:empty{display:none}
+.dsearch{width:100%;appearance:none;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);border-radius:12px;padding:12px 14px;font:inherit;font-size:15px;min-height:46px;outline:none}.dsearch:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.dsearch::placeholder{color:var(--muted)}
+.clrwrap{display:flex;gap:6px;align-items:center}.clrwrap input{flex:1;min-width:0}
+.metric .stab{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;background:var(--income-soft,rgba(80,200,140,.12));color:var(--income);font-size:12px;font-weight:600}
 .metric .v.in{color:var(--income)} .metric .v.out{color:var(--expense)}
 .bar{display:flex;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden;margin-top:8px}
 .bar .f{background:var(--c)}
@@ -383,7 +388,7 @@ function normSettings(d){
   return {ready:!!d.ready,demo:!!d.demo,
     startDate:/^\d{4}-\d{2}-\d{2}$/.test(d.startDate||'')?d.startDate:b.startDate,
     currency:d.currency||'₽',
-    cats:{income:Array.isArray(c.income)?c.income:b.cats.income,expense:Array.isArray(c.expense)?c.expense:b.cats.expense},people,eHide:!!d.eHide,eRare:!!d.eRare,eOff:d.eOff!==undefined?!!d.eOff:d.shopOn===false,shopWish:d.shopWish!==false,eMan:Math.max(0,Number(d.eMan)||0),eManFirst:!!d.eManFirst,
+    cats:{income:Array.isArray(c.income)?c.income:b.cats.income,expense:Array.isArray(c.expense)?c.expense:b.cats.expense},people,eHide:!!d.eHide,eRare:!!d.eRare,eOff:d.eOff!==undefined?!!d.eOff:d.shopOn===false,shopWish:d.shopWish!==false,eMan:Math.max(0,Number(d.eMan)||0),eManFirst:!!d.eManFirst,eCats:Array.isArray(d.eCats)?d.eCats.filter(x=>typeof x==='string'):undefined,
     adj:Array.isArray(d.adj)?d.adj.filter(a=>a&&a.id&&/^\d{4}-\d{2}-\d{2}$/.test(a.date||'')&&isFinite(Number(a.delta))).map(a=>({id:String(a.id),who:String(a.who||''),date:a.date,delta:Number(a.delta),was:Number(a.was)||0,to:Number(a.to)||0,note:String(a.note||'')})):[]};
 }
 const state={loaded:false,dataReady:false,profiles:new Map(),active:'',settings:defSettings(),ops:new Map(),recs:new Map(),debts:new Map()};
@@ -806,18 +811,7 @@ const Bridge={shop:null};
 function bridgeLoad(){try{const j=JSON.parse(localStorage.getItem(BK)||'null');if(j&&j.shop) Bridge.shop=j.shop}catch(e){}}
 function bridgeSave(){try{localStorage.setItem(BK,JSON.stringify({shop:Bridge.shop}))}catch(e){}}
 const ddays=(a,b)=>Math.round((Date.UTC(+b.slice(0,4),+b.slice(5,7)-1,+b.slice(8,10))-Date.UTC(+a.slice(0,4),+a.slice(5,7)-1,+a.slice(8,10)))/864e5);
-function everyday(scope){
-  const s=state.settings,sh=Bridge.shop;
-  if(s.eOff) return null;
-  const w=(!scope||scope==='all')?1:1/((state.settings.people||[]).length||1);
-  const man=Number(s.eMan)||0;
-  const shOk=!!(sh&&sh.include&&sh.est&&sh.est.ok&&Date.now()-(sh.u||0)<=60*864e5);
-  if(man>0&&(s.eManFirst||!shOk)) return {perDay:man/30*w,ess:man/30*w,wish:0,w,manual:true,e:{src:'mine'}};
-  if(!shOk) return null;
-  const e=sh.est,wish=s.shopWish===false?0:(Number(e.wish)||0),ess=Number(e.ess)||0,rare=s.eRare?(Number(e.rare)||0):0;
-  if(!(ess+wish+rare>0)) return null;
-  return {perDay:(ess+wish+rare)*w,ess:ess*w,wish:wish*w,rare:rare*w,w,e,u:sh.u};
-}
+function everyday(){return null}
 function finSummary(){
   if(!state.settings.ready) return null;
   const M=buildModel('all'),pm=periodModel(M),p0=pm[0],n=pm[1],m=M.byKey.get(ym(M.today));
@@ -827,40 +821,8 @@ function finSummary(){
 }
 function finChanged(){try{const f=finSummary();return !!f&&Sync.bf!==h53(JSON.stringify(f))}catch(e){return false}}
 function bridgeCard(){
-  const s=state.settings,sh=Bridge.shop,e=sh&&sh.est,ed=everyday('all');
-  let st;
-  if(s.eOff) st='Сейчас продукты и прочие повседневные траты в прогноз не входят.';
-  else if(ed&&ed.manual) st='В прогноз добавляется ваша сумма: ~'+money(ed.perDay*30)+' в месяц.';
-  else if(ed) st='В прогноз добавляется оценка из «Корзины»: обязательное ~'+money(e.essM)+' в месяц'+(ed.wish>0?', необязательное ~'+money(e.wishM):'')+' ('+(e.src==='manual'?'введено вручную в корзине':e.src==='freq'?'по заданной частоте покупок':'по истории за '+e.days+' дн., покупок: '+e.n)+').';
-  else if(sh&&sh.include&&!(e&&e.ok)) st='«Корзина» подключена, но данных для оценки пока мало. Можно подождать или вписать сумму ниже.';
-  else st='Сейчас повседневные траты в прогноз не входят. Впишите примерную сумму в месяц ниже или подключите «Корзину».';
-  const top=ed&&!ed.manual&&(e.top||[]).length?'<div class="lbl" style="margin-top:4px">Больше всего уходит на</div>'+e.top.slice(0,5).map(t=>'<div class="keyrow"><span>'+esc(t.n)+'</span><span class="num">'+money(t.m)+' / мес.</span></div>').join(''):'';
-  return '<section class="card set-sec"><h3>Повседневные траты (продукты и т.п.)</h3>'
-    +'<div class="sync-st">'+st+'</div>'+top
-    +'<label class="check"><input type="checkbox" data-set="eOff"'+(s.eOff?' checked':'')+'><span>Не учитывать повседневные траты в прогнозе</span></label>'
-    +'<label class="field"><span>Своя сумма в месяц ('+esc(s.currency)+')</span><input class="inp" type="text" inputmode="decimal" data-set="eMan" value="'+esc(Number(s.eMan)>0?s.eMan:'')+'" placeholder="0" autocomplete="off"></label>'
-    +'<label class="check"><input type="checkbox" data-set="eManFirst"'+(s.eManFirst?' checked':'')+'><span>Всегда брать мою сумму, даже если есть данные из корзины</span></label>'
-    +'<label class="check"><input type="checkbox" data-set="eRare"'+(s.eRare?' checked':'')+'><span>Учитывать редкие покупки из корзины (зубная паста, порошок…) в среднем за месяц</span></label>'
-    +'<label class="check"><input type="checkbox" data-set="eHide"'+(s.eHide?' checked':'')+'><span>Скрыть блок «Повседневные траты» на главной</span></label>'
-    +'<label class="check"><input type="checkbox" data-set="shopWish"'+(s.shopWish!==false?' checked':'')+'><span>Из корзины учитывать и необязательное (газировка, булочки…)</span></label>'
-    +'<p class="s">Без «Корзины» всё работает так же: впишите примерную сумму, и она войдёт в «Нужно отложить» и «На конец месяца». Данные из корзины добавляются, только если она прислала оценку по реальной истории или введённую сумму. Корзина в свою очередь видит отсюда свободные деньги.</p></section>'
-    +'<section class="card set-sec"><h3>Сумма на руках</h3><p class="s">Если цифра не сходится с картой, сверьте её: разница сохранится отдельной поправкой, операции не изменятся.</p><div class="actions"><button class="btn" type="button" data-act="recon">Сверить с картой</button><button class="btn" type="button" data-act="ledger" data-s="all">Откуда эта сумма</button></div></section>';
+  return '<section class="card set-sec"><h3>Сумма на руках</h3><p class="s">Если цифра не сходится с картой, сверьте её: разница сохранится отдельной поправкой, операции не изменятся.</p><div class="actions"><button class="btn" type="button" data-act="recon">Сверить с картой</button><button class="btn" type="button" data-act="ledger" data-s="all">Откуда эта сумма</button></div></section>';
 }
-function eFold(M){
-  const s=state.settings,ed=M.ed,sh=Bridge.shop,e=sh&&sh.est;
-  let hint,txt;
-  if(s.eOff){hint='не учитывается';txt='Повседневные траты сейчас не входят в прогноз (галочка «Не учитывать» ниже).'}
-  else if(ed){hint='~'+money(ed.perDay*30)+' в мес.';
-    txt=ed.manual?'В прогноз добавляется ваша сумма.':'Данные из «Корзины» ('+(e.src==='manual'?'сумма введена там вручную':e.src==='freq'?'по заданной частоте покупок':'история за '+e.days+' дн., покупок: '+e.n)+'): обязательное ~'+money(e.essM*ed.w)+' в месяц'+(ed.wish>0?', необязательное ~'+money(e.wishM*ed.w):'')+(ed.rare>0?', редкое ~'+money((e.rareM||0)*ed.w):'')+'.'}
-  else{hint='не задано';txt=sh&&sh.include?'Корзина подключена, но данных пока мало. Впишите примерную сумму сами.':'Продукты и прочее сейчас в прогноз не входят. Впишите примерную сумму в месяц, и она войдёт в «Нужно отложить» и «На конец месяца».'}
-  const b='<p class="s" style="color:var(--ink)">'+txt+'</p>'
-    +'<label class="field"><span>Своя сумма в месяц ('+esc(s.currency)+')</span><input class="inp" type="text" inputmode="decimal" data-set="eMan" value="'+esc(Number(s.eMan)>0?s.eMan:'')+'" placeholder="например 15000" autocomplete="off"></label>'
-    +'<label class="check"><input type="checkbox" data-set="eManFirst"'+(s.eManFirst?' checked':'')+'><span>Всегда брать мою сумму, даже если есть данные из корзины</span></label>'
-    +'<label class="check"><input type="checkbox" data-set="eOff"'+(s.eOff?' checked':'')+'><span>Не учитывать повседневные траты в прогнозе</span></label>'
-    +'<p class="s">Скрыть этот блок можно в «Ещё → Повседневные траты».</p>';
-  return fold('eday','Повседневные траты (продукты и т.п.)',b,hint);
-}
-
 function applyLinks(months){
   const all=new Map();months.forEach(m=>m.items.forEach(it=>all.set(it.key,it)));
   const find=it=>{const a=it.after;if(!a) return null;
@@ -924,15 +886,16 @@ function buildModel(scope){
   const months=[];let open=startTotal,key=first;
   while(key<=last){
     const items=(byM.get(key)||[]).slice();
-    for(const r of state.recs.values()){const it=recItem(r,key,scope,start,today);if(it) items.push(it)}
+    let stable=0;
+    for(const r of state.recs.values()){const it=recItem(r,key,scope,start,today);if(it){items.push(it);if(it.type==='income'){const b=amountsOf('income',r.amount,r.amountMax).lo*weight(r.who,scope),ov=r.ov&&r.ov[key];stable+=ov&&ov.amount!=null?Math.min(b,Number(ov.amount)*weight(r.who,scope)):b}}}
     items.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.type===b.type?0:a.type==='income'?-1:1));
     const t={ifact:0,iplan:0,efact:0,eplan:0};let rng=false;
     for(const it of items){t[(it.type==='income'?'i':'e')+it.status]+=it.val;if(it.status==='plan'&&(it.lo!==it.hi||it.d2)) rng=true}
     let syn=0;
-    if(ed&&key>=tk){const yy=+key.slice(0,4),mm=+key.slice(5,7);syn=r2(ed.perDay*(key===tk?dim(yy,mm)-Number(today.slice(8))+1:dim(yy,mm)))}
+    if(ed&&key>=(ed.fromKey||tk)){const yy=+key.slice(0,4),mm=+key.slice(5,7);syn=r2(ed.perDay*(key===tk?dim(yy,mm)-Number(today.slice(8))+1:dim(yy,mm)))}
     t.eplan+=syn;
     const income=t.ifact+t.iplan,expense=t.efact+t.eplan,adj=adjBy.get(key)||0,close=open+income-expense+adj;
-    months.push(Object.assign({key,items,income,expense,open,close,rng,syn,adj},t));
+    months.push(Object.assign({key,items,income,expense,open,close,rng,syn,adj,stable:r2(stable)},t));
     open=close;key=addM(key,1);
   }
   applyLinks(months);
@@ -1046,7 +1009,7 @@ function periodModel(M){
     const ex=exps.filter(it=>{const d=it.pd||it.date;return (from===null||d>=from)&&d<cap});
     const inc=from?incs.filter(it=>it.date===from):[];
     const incSum=inc.reduce((a,it)=>a+it.val,0),exOps=ex.reduce((a,it)=>a+it.val,0);
-    const a0=(from&&from>today)?from:today,days=Math.max(0,ddays(a0,cap)),eday=M.ed?r2(M.ed.perDay*days):0,expSum=exOps+eday;
+    const a00=(from&&from>today)?from:today,a0=(M.ed&&M.ed.fromDate&&M.ed.fromDate>a00)?M.ed.fromDate:a00,days=Math.max(0,ddays(a0,cap)),eday=M.ed?r2(M.ed.perDay*days):0,expSum=exOps+eday;
     const end=bal+incSum-expSum;bal=end;
     out.push({from,to,ex,inc,incSum,expSum,expOps:exOps,eday,days,end});
   }
@@ -1111,7 +1074,7 @@ function viewHome(M){
   const incTxt=nextInc.map(it=>it.name+' '+money(it.val,true)).join(', ');
   let h='<div class="stack">'+scopeBar();
   h+='<section class="hero"><div class="lbl">Сейчас на руках'+(curScope()!=='all'?': '+esc((people().find(p=>p.id===curScope())||{}).name):'')+'</div><div class="hero-num">'+money(M.balanceNow)+'</div>'
-    +'<div class="hero-sub">Свободно после трат до ближайшего дохода: <b class="num">'+money(free)+'</b></div>'
+    +(Math.abs(free-M.balanceNow)>0.5?'<div class="hero-sub">Свободно после трат до ближайшего дохода: <b class="num">'+money(free)+'</b></div>':'')
     +'<div class="hero-act"><button class="btn small" type="button" data-act="recon">Сверить с картой</button></div></section>';
   if(s.demo) h+='<div class="banner"><span>Это пример: суммы выдуманы. Когда разберётесь, очистите его и вводите свои.</span><button class="btn small" type="button" data-act="clear-demo">Очистить пример</button></div>';
   h+=monthSwitch(M);
@@ -1129,11 +1092,10 @@ function viewHome(M){
       +'<div class="s" style="color:var(--ink)">Откладывать нужно только то, что понадобится до ближайшего дохода. Он считается в текущем месяце.</div>'+barHtml+'</section>';
   }
   h+='<div class="grid2">'
-    +'<div class="card metric"><div class="lbl">Доходы за месяц</div><div class="v in">'+money(iTot)+'</div><div class="s">получено '+money(m.ifact)+'<br>ещё ждём '+money(m.iplan)+'</div></div>'
+    +'<div class="card metric"><div class="lbl">Доходы за месяц</div><div class="v in">'+money(iTot)+'</div><div class="s">получено '+money(m.ifact)+'<br>ещё ждём '+money(m.iplan)+(m.stable>0?'<br><span class="stab">стабильно от '+money(m.stable)+'</span>':'')+'</div></div>'
     +'<div class="card metric"><div class="lbl">Расходы за месяц</div><div class="v out">'+money(eTot)+'</div><div class="s">потрачено '+money(m.efact)+'<br>ещё планируется '+money(m.eplan)+'</div></div>'
     +'<div class="card metric"><div class="lbl">Сальдо месяца</div><div class="v '+(iTot-eTot>=0?'in':'out')+'">'+money(iTot-eTot,true)+'</div><div class="s">доходы минус расходы</div></div>'
     +'<div class="card metric"><div class="lbl">На конец месяца</div><div class="v">'+money(m.close)+'</div><div class="s">прогноз; в начале было '+money(m.open)+'</div></div></div>';
-  if(!s.eHide) h+=eFold(M);
   if(isCur&&pm.length){
     const rows=pm.slice(0,5).map((p,i)=>{
       const lbl=(i===0?'Сегодня':fmtShort(p.from))+' – '+(p.to?fmtShort(p.to):(i===0?'конец месяца':'дальше'));
@@ -1153,7 +1115,7 @@ function viewHome(M){
         +'<div><span class="lbl">На руках</span><b>'+money(pmd.balanceNow)+'</b></div><div><span class="lbl">Отложить до ближайшего дохода</span><b>'+money(pp.expSum)+'</b></div>'
         +'<div><span class="lbl">Доходы за месяц</span><b class="a in">'+money(mm.income)+'</b></div><div><span class="lbl">Расходы за месяц</span><b class="a out">'+money(mm.expense)+'</b></div></div></div>';
     });
-    h+='<p class="s">Общие операции («поровну») делятся между всеми участниками.</p></section>';
+    h+='</section>';
   }
   const dsum=debtSummary();
   if(dsum.count) h+='<section class="card"><div class="sec-h"><h3>Долги</h3><button class="link" type="button" data-act="tab" data-t="debts">Открыть</button></div>'
@@ -1225,10 +1187,31 @@ function viewDays(M){
       return '<div class="row"><button class="rowmain" type="button" data-act="goday" data-date="'+it.date+'"><i class="lgbar '+(inc?'in':'out')+'" style="margin:0;flex:none"></i><span class="tx"><span class="t">'+esc(it.name)+'</span>'+whoChip(it.who)+'<br><span class="s">с '+fmtShort(it.d1)+' по '+fmtShort(it.d2)+' · считаем на '+fmtShort(it.date)+(inc?' (позже)':' (раньше)')+'</span></span>'
         +'<span class="amt-c"><span class="a '+(inc?'in':'out')+'">'+money(inc?it.val:-it.val,true)+'</span>'+(it.lo!==it.hi?'<span class="sub">'+rangeTxt(it.lo,it.hi)+'</span>':'')+'</span></button></div>';}).join(''),
       spans.length+' шт.');
+  const seg=(top)=>'<div style="display:flex;gap:12px;align-items:center"><div class="seg" role="group" aria-label="Фильтр" style="flex:1">'+[['all','Все'],['plan','План'],['fact','Факт']].map(f=>'<button type="button" data-act="filter" data-f="'+f[0]+'" class="'+(ui.filter===f[0]?'on':'')+'">'+f[1]+'</button>').join('')+'</div>'
+    +(top?'':'<button class="link" type="button" data-act="cal-top" style="white-space:nowrap">↑ К календарю</button>')+'</div>';
+  const q=String(ui.dq||'').trim();
   return '<div class="stack">'+scopeBar()+monthSwitch(M)+'<section class="card">'+cal+'</section>'+win
-    +'<div style="display:flex;gap:12px;align-items:center"><div class="seg" role="group" aria-label="Фильтр" style="flex:1">'+[['all','Все'],['plan','План'],['fact','Факт']].map(f=>'<button type="button" data-act="filter" data-f="'+f[0]+'" class="'+(ui.filter===f[0]?'on':'')+'">'+f[1]+'</button>').join('')+'</div>'
-    +'<button class="link" type="button" data-act="cal-top" style="white-space:nowrap">↑ К календарю</button></div>'
-    +'<div class="daylist">'+list+'</div></div>';
+    +'<input id="d-q" class="dsearch" type="search" placeholder="Поиск по операциям" aria-label="Поиск по операциям" value="'+esc(ui.dq||'')+'" autocomplete="off">'
+    +'<div id="d-res" class="stack">'+(q?daySearchHTML(M,seg):'')+'</div>'
+    +'<div id="d-main" class="stack"'+(q?' hidden':'')+'>'+seg(false)+'<div class="daylist">'+list+'</div></div></div>';
+}
+const nq=x=>String(x||'').toLowerCase().replace(/ё/g,'е');
+function daySearchHTML(M,seg){
+  const q=nq(ui.dq).trim();if(!q) return '';
+  const hits=[];
+  for(const m of M.months) for(const it of m.items){
+    if(ui.filter!=='all'&&it.status!==ui.filter) continue;
+    if(nq([it.name,it.cat,it.party].join(' ')).includes(q)) hits.push(it);
+  }
+  hits.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
+  if(!hits.length) return seg(true)+'<div class="card"><div class="empty">Ничего не найдено.</div></div>';
+  let ei=0,eo=0,ni=0,no=0;hits.forEach(it=>{if(it.type==='income'){ei+=it.val;ni++}else{eo+=it.val;no++}});
+  const times=n=>n+' '+((n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?'раза':'раз');
+  const head='<div class="card metric"><div class="lbl">Найдено операций: '+hits.length+'</div><div class="s" style="font-size:14px;line-height:1.6">'+(no?'Расходы: '+times(no)+', всего '+money(eo):'')+(ni&&no?'<br>':'')+(ni?'Доходы: '+times(ni)+', всего '+money(ei):'')+'</div></div>';
+  const groups=new Map();hits.forEach(it=>{if(!groups.has(it.date)) groups.set(it.date,[]);groups.get(it.date).push(it)});
+  let list='';
+  for(const [date,arr] of groups) list+='<div class="daygrp'+(date<M.today?' past':'')+'"><div class="dayhead"><div><span class="dd">'+Number(date.slice(8))+' '+MG[Number(date.slice(5,7))-1]+' '+date.slice(0,4)+'</span><span class="wd">'+WD[dowOf(date)]+'</span></div></div>'+arr.map(dayRow).join('')+'</div>';
+  return seg(true)+head+'<div class="daylist">'+list+'</div>';
 }
 function viewRecs(M){
   const sc=curScope();
@@ -1429,7 +1412,7 @@ function render(force){
   $('#nav').hidden=!show;$('#fab').hidden=!show;
   if(!ready){main.innerHTML='<div class="card"><div class="empty">'+(state.profiles.size||Store.mode==='local'?'Загружаю данные…':'Подключаюсь к хранилищу…')+'</div></div>';return}
   const ae=document.activeElement;
-  if(force!==true&&ae&&main.contains(ae)&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&(ui.tab==='settings'||!state.settings.ready)){pending=true;return}
+  if(force!==true&&ae&&main.contains(ae)&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&(ui.tab==='settings'||!state.settings.ready||ae.id==='d-q')){pending=true;return}
   pending=false;
   if(!state.settings.ready){main.innerHTML=viewOnboarding();return}
   const M=buildModel(curScope());lastModel=M;
@@ -1584,7 +1567,7 @@ function openOpForm(id,preset){
   if(!ex) fs.status=(o.dateEnd||o.date)<=today?'fact':'plan';
   const isNew=!ex;
   const body='<div class="form">'+segType(fs.type)+amountField(rangeInput(o.amount,o.amountMax))
-    +'<div class="row2"><label class="field"><span>Дата</span><input id="f-date" type="date" value="'+esc(o.date)+'"></label><label class="field"><span>Диапазон до (необязательно)</span><input id="f-dend" type="date" value="'+esc(o.dateEnd||'')+'"></label></div>'
+    +'<div class="row2"><label class="field"><span>Дата</span><input id="f-date" type="date" value="'+esc(o.date)+'"></label><div class="field"><span>Диапазон до (необязательно)</span><div class="clrwrap"><input id="f-dend" type="date" value="'+esc(o.dateEnd||'')+'"><button class="btn small" type="button" data-act="clr-dend">Убрать</button></div></div></div>'
     +'<div class="row2"><label class="field"><span>Категория</span><select id="f-cat">'+catOptions(fs.type,o.cat)+'</select></label>'+(whoSelect(o.who)||'')+'</div>'
     +'<label class="field"><span>Описание</span><input id="f-desc" type="text" autocomplete="off" placeholder="Например: стипендия" value="'+esc(o.desc||'')+'"></label>'
     +partyAcc(fs.type,o.party,o.account)
@@ -1601,7 +1584,7 @@ function saveOp(){
   const r=parseRange($('#f-amount').value),date=$('#f-date').value,dend=$('#f-dend').value;
   if(!r||!(r.lo>0)) return err('Введите сумму больше нуля, например 1500 или 1500–1700.');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return err('Укажите дату.');
-  if(dend&&dend<=date) return err('Конец диапазона дат должен быть позже начала. Если срок точный, оставьте поле пустым.');
+  if(dend&&dend<=date) return err('Конец диапазона должен быть позже начала. Нажмите «Убрать» рядом с полем, если срок точный.');
   const cat=$('#f-cat').value,desc=$('#f-desc').value.trim(),party=$('#f-party').value.trim(),account=$('#f-acc').value.trim(),who=readWho(fs.who),after=$('#f-after')?$('#f-after').value:'';
   ui.lastWho=who;
   const amountMax=r.hi>r.lo?r.hi:'';
@@ -1626,7 +1609,7 @@ function openRecForm(id){
     +'<label class="field"><span>Название</span><input id="f-name" type="text" autocomplete="off" value="'+esc(r.name)+'"></label>'
     +amountField(rangeInput(r.amount,r.amountMax))
     +'<div class="row2"><label class="field"><span>Число месяца (1–31)</span><input id="f-day" type="text" inputmode="numeric" value="'+esc(r.day)+'"></label>'
-    +'<label class="field"><span>Диапазон до числа (необязательно)</span><input id="f-dayend" type="text" inputmode="numeric" value="'+esc(r.dayEnd||'')+'"></label></div>'
+    +'<div class="field"><span>Диапазон до числа (необязательно)</span><div class="clrwrap"><input id="f-dayend" type="text" inputmode="numeric" value="'+esc(r.dayEnd||'')+'"><button class="btn small" type="button" data-act="clr-dayend">Убрать</button></div></div></div>'
     +'<div class="row2"><label class="field"><span>Категория</span><select id="f-cat">'+catOptions(r.type,r.cat)+'</select></label>'+(whoSelect(r.who)||'')+'</div>'
     +partyAcc(r.type,r.party,r.account)
     +linkField('r',id,r.after||'')
@@ -2119,6 +2102,8 @@ const act={
     if(state.settings.cats[t].indexOf(v)<0) commit('Категория добавлена',()=>Persist.settings(s=>{s.cats[t].push(v)}),{quiet:true});
     render(true);const nx=$('#c-add-'+t);if(nx) nx.focus();
   },
+  'clr-dayend'(){const i=$('#f-dayend');if(i){i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))}},
+  'clr-dend'(){const i=$('#f-dend');if(i){i.value='';i.dispatchEvent(new Event('input',{bubbles:true}))}},
   'cat-top'(el){const t=el.dataset.t,n=el.dataset.n;commit('Порядок категорий',()=>Persist.settings(s=>{s.cats[t]=[n].concat(s.cats[t].filter(c=>c!==n))}),{quiet:true});render(true)},
   'cat-del'(el){const t=el.dataset.t,n=el.dataset.n;commit('Категория удалена',()=>Persist.settings(s=>{s.cats[t]=s.cats[t].filter(c=>c!==n)}),{quiet:true});render(true)},
   'p-add'(){
@@ -2148,6 +2133,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
   const id=e.target.id;
+  if(id==='d-q'){ui.dq=e.target.value;const r=$('#d-res'),mm=$('#d-main');if(r&&mm&&lastModel){const q=ui.dq.trim();r.innerHTML=q?daySearchHTML(lastModel,top=>'<div style="display:flex;gap:12px;align-items:center"><div class="seg" role="group" aria-label="Фильтр" style="flex:1">'+[['all','Все'],['plan','План'],['fact','Факт']].map(f=>'<button type="button" data-act="filter" data-f="'+f[0]+'" class="'+(ui.filter===f[0]?'on':'')+'">'+f[1]+'</button>').join('')+'</div></div>'):'';mm.hidden=!!q}return}
   if(fs&&(id==='f-amount'||id==='f-date'||id==='f-dend')) updHint();
   if(id==='f-after-q'&&fs){const sel=$('#f-after');if(sel){const cur=sel.value;sel.innerHTML=linkSelectHTML(fs.lk,fs.ls,cur,e.target.value);sel.value=cur}}
 });
